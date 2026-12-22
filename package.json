@@ -6,6 +6,9 @@
   "description": "Web interface for the automobile repair workshop database (variant 12)",
   "private": true,
   "version": "0.1.0",
+  "scripts": {
+    "start": "node --env-file=.env src/server.js"
+  },
   "dependencies": {
     "express": "^5.3.0",
     "express-session": "^1.19.0",
