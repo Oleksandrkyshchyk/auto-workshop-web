@@ -1,0 +1,14 @@
+{
+  "engines": {
+    "node": ">=24"
+  },
+  "name": "auto-workshop-web",
+  "description": "Web interface for the automobile repair workshop database (variant 12)",
+  "private": true,
+  "version": "0.1.0",
+  "dependencies": {
+    "express": "^5.3.0",
+    "express-session": "^1.19.0",
+    "mysql2": "^3.27.0"
+  }
+}
