@@ -18,6 +18,12 @@ Node.js 24+, Express 5, express-session, mysql2, MySQL 8.4, HTML, CSS і JavaScr
 
 Скрипт створює БД, облікові записи та локальні файли `.env` і `secrets/accounts.json`. Дані для входу у вебзастосунок містяться в `secrets/accounts.json`.
 
+Після створення БД один раз надайте застосунку права для роботи з ремонтами з кореня репозиторію. Пароль MySQL вводьте у прихованому запиті.
+
+```powershell
+& "D:\Tools\MySQL\MySQL Server 8.4\bin\mysql.exe" --no-defaults --no-login-paths --host=127.0.0.1 --port=3306 --ssl-mode=REQUIRED --user=root --password --default-character-set=utf8mb4 --execute="source db/grants.sql"
+```
+
 ### Запуск сервера
 
 ```powershell

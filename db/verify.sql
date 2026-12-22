@@ -1,8 +1,4 @@
--- MySQL 8.4. Звірка відразу після db/setup.ps1. Запускати без паралельного запису.
--- src = auto_workshop_security, web = auto_workshop_web. Усі запити лише для читання.
--- DIFF означає розбіжність. CHECK MODE нижче стосується контексту виконання коду.
-
--- 1. Інвентаризація. Службова web_user врахована тільки в очікуваннях для web.
+-- Перевірка початкової вебкопії після setup.ps1, до змін даних.
 SELECT item, src_n, web_n, expected_src, expected_web,
        IF(src_n = expected_src AND web_n = expected_web, 'OK', 'DIFF') AS result
 FROM (
@@ -72,9 +68,7 @@ FROM (
     FROM information_schema.TABLES WHERE TABLE_NAME = 'web_user' AND TABLE_TYPE = 'BASE TABLE'
 ) AS inventory;
 
--- 2. Точні COUNT(*) і різниця за всіма стовпцями без показу вмісту записів.
--- За рівних кількостей порожній EXCEPT ALL в одному напрямку достатній для рівності.
--- Порівняння рядків використовує правила зіставлення відповідних стовпців MySQL.
+-- За однакової кількості рядків достатньо перевірити EXCEPT ALL в одному напрямку.
 SELECT COALESCE(tbl, 'TOTAL') AS table_name, SUM(expected_n) AS expected_n,
        SUM(src_n) AS src_n, SUM(web_n) AS web_n, SUM(missing_n) AS src_only,
        SUM(CAST(web_n AS SIGNED) - CAST(src_n AS SIGNED) + CAST(missing_n AS SIGNED)) AS web_only,
@@ -154,7 +148,6 @@ FROM (
 ) AS actual
 GROUP BY tbl WITH ROLLUP;
 
--- 3. Вебобліковки. Не повертати логіни, хеші, персональні дані або значення ключів сесій.
 SELECT u.*,
        IF(total_n = 3 AND admins = 1 AND mechanics = 2 AND linked = 2 AND distinct_ids = 2
           AND logins = 3 AND hashes = 3 AND valid_format = 3, 'OK', 'DIFF') AS result
@@ -197,9 +190,6 @@ FROM (
 
 SHOW CREATE TABLE auto_workshop_web.web_user;
 
--- 4. Зіставлення за назвою та визначенням в обидва боки. Для web_user див. розділ 3.
--- Порядок стовпців, частини складених ключів і межі секцій входять до порівняння.
--- Пробіли та переноси рядків у текстах підпрограм і тригерів нормалізовано.
 SELECT kind, SUM(src_n) AS src_items, SUM(web_n) AS web_items,
        IF(SUM(bad) = 0, 'OK', 'DIFF') AS result, SUM(bad) AS differences,
        GROUP_CONCAT(IF(bad, object_id, NULL) ORDER BY object_id SEPARATOR ', ') AS affected
@@ -292,7 +282,6 @@ FROM (
 ) AS compared
 GROUP BY kind ORDER BY kind;
 
--- 5. Залежності мають залишатися в межах відповідної схеми.
 SELECT VIEW_SCHEMA AS db_name, VIEW_NAME,
        GROUP_CONCAT(CONCAT(TABLE_SCHEMA, '.', TABLE_NAME) ORDER BY TABLE_NAME) AS dependencies,
        IF(COUNT(*) = 3 AND SUM(TABLE_SCHEMA = VIEW_SCHEMA) = 3
@@ -319,7 +308,6 @@ FROM information_schema.ROUTINES
 WHERE ROUTINE_SCHEMA IN ('auto_workshop_security','auto_workshop_web')
 ORDER BY ROUTINE_TYPE, ROUTINE_NAME, ROUTINE_SCHEMA;
 
--- 6. Контекст створення окремо від коду. Не виводимо імена облікових записів DEFINER.
 SELECT kind, object_name,
        IF(COUNT(DISTINCT db_name) = 2 AND COUNT(DISTINCT owner_name) = 1, 'OK', 'REVIEW') AS same_definer,
        IF(COUNT(DISTINCT mode_list) = 1, 'OK', 'CHECK MODE') AS mode_result
@@ -337,9 +325,7 @@ FROM (
 WHERE db_name IN ('auto_workshop_security','auto_workshop_web')
 GROUP BY kind, object_name ORDER BY kind, object_name;
 
--- 7. Наступне значення саме InnoDB. TABLES.AUTO_INCREMENT може повертати кешовані дані.
--- Спочатку читаємо таблиці (розділ 2). Для INNODB_TABLESTATS потрібне право PROCESS.
--- Якщо лічильник ще не ініціалізовано, перевірити SHOW CREATE TABLE наприкінці.
+-- TABLES.AUTO_INCREMENT може бути застарілим. Для INNODB_TABLESTATS потрібне право PROCESS.
 SELECT tbl, src_next, web_next,
        CASE WHEN web_next IS NULL OR web_next = 0 THEN 'REVIEW'
             WHEN tbl = 'web_user' THEN IF(src_next IS NULL AND web_next = 4, 'OK', 'DIFF')

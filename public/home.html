@@ -3,20 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{role}} · Автомайстерня</title>
+  <title>{{title}} · Автомайстерня</title>
   <link rel="icon" href="/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/workshop.css">
+  <script src="/workshop.js" defer></script>
 </head>
 <body>
-  <main>
-    <header><img src="/logo.svg" alt="" width="44" height="44">Автомайстерня</header>
-    <section>
-      <h1>{{role}}</h1>
-      <p>Ви увійшли в систему. Робочі розділи ще в розробці.</p>
-      <form action="/logout" method="post">
-        <button type="submit">Вийти з системи</button>
+  <header>
+    <div class="shell top">
+      <a class="brand" href="/"><img src="/logo.svg" alt="" width="36" height="36">Автомайстерня</a>
+      <nav aria-label="Розділи">{{nav}}</nav>
+      <form action="/logout" method="post" class="account">
+        <span>{{role}}</span>
+        <button class="outline" type="submit">Вийти</button>
       </form>
-    </section>
-  </main>
+    </div>
+  </header>
+  <main class="shell">{{content}}</main>
 </body>
 </html>

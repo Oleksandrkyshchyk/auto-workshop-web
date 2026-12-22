@@ -1,4 +1,3 @@
--- Таблиці створюються в порядку залежностей у новій auto_workshop_web.
 CREATE TABLE `client` (
   `ClientID` int unsigned NOT NULL AUTO_INCREMENT,
   `LastName` varchar(50) NOT NULL,

@@ -1,4 +1,3 @@
-// One-time local installation. Only the PowerShell launcher passes the admin password.
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
@@ -88,7 +87,7 @@ async function setup() {
     await db.query('USE auto_workshop_web');
     const [[{ current }]] = await db.query('SELECT DATABASE() AS current');
     if (current !== database) throw new Error('Неправильна цільова схема.');
-    // Only trusted SQL files are submitted as batches, including compound routine bodies.
+    // Пакетне виконання дозволене лише для довірених SQL-файлів.
     for (const sql of scripts) await db.query(sql);
 
     await createUsers(db);

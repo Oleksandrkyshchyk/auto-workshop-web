@@ -12,7 +12,7 @@ async function hashPassword(password) {
 
 async function verifyPassword(password, hash) {
   const [method, salt, hex] = (hash || '').split('$');
-  // For an unknown login, spend the same time deriving a key.
+  // Для невідомого логіна теж виконуємо scrypt, щоб зменшити різницю в часі відповіді.
   const key = await derive(password, salt || '0'.repeat(32), 64, options);
   return method === 'scrypt' && /^[a-f0-9]{128}$/.test(hex) &&
     timingSafeEqual(key, Buffer.from(hex, 'hex'));

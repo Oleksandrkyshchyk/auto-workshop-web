@@ -12,7 +12,7 @@ if (!secret || secret.length < 32) throw new Error('Перевірте SESSION_S
 const app = express();
 const publicDir = path.join(__dirname, '..', 'public');
 const loginPage = readFileSync(path.join(publicDir, 'login.html'), 'utf8');
-const homePage = readFileSync(path.join(publicDir, 'home.html'), 'utf8');
+const repairRoutes = require('./repairs');
 const cookieName = 'aw.sid';
 const hosts = new Set(['localhost:' + port, '127.0.0.1:' + port]);
 
@@ -31,9 +31,10 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get('/style.css', (req, res) => res.sendFile(path.join(publicDir, 'style.css')));
-app.get('/logo.svg', (req, res) => res.sendFile(path.join(publicDir, 'logo.svg')));
-app.use(express.urlencoded({ extended: false, limit: '4kb', parameterLimit: 10 }));
+for (const file of ['style.css', 'workshop.css', 'workshop.js', 'logo.svg']) {
+  app.get('/' + file, (req, res) => res.sendFile(path.join(publicDir, file)));
+}
+app.use(express.urlencoded({ extended: false, limit: '8kb', parameterLimit: 256 }));
 app.use(session({
   name: cookieName,
   secret,
@@ -81,14 +82,7 @@ function requireRole(role) {
   };
 }
 
-app.get('/admin', requireRole('admin'), (req, res) => {
-  res.send(homePage.replaceAll('{{role}}', 'Адміністратор'));
-});
-
-app.get('/mechanic', requireRole('mechanic'), (req, res) => {
-  const { mechanicId } = req.session.user;
-  res.send(homePage.replaceAll('{{role}}', 'Майстер №' + mechanicId));
-});
+app.use(repairRoutes(requireRole));
 
 app.post('/logout', (req, res, next) => {
   req.session.destroy(err => {
