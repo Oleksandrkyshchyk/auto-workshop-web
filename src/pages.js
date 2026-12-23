@@ -136,10 +136,14 @@ function intake(client, cars, car, history, form) {
   const clientId = client.ClientID;
   const url = '/admin/intake?clientId=' + clientId;
   const carUrl = id => url + '&amp;carId=' + id;
-  const contacts = `<section class="pad stack">
-    <div><small>Клієнт №${clientId}</small><h2>${fullName(client)}</h2></div>
-    <div><small>Телефон</small>${h(client.Phone)}<small>Адреса</small>${h(client.Address)}</div>
-    <a href="${url}&amp;form=client">Редагувати клієнта</a></section>`;
+  const contacts = `<section class="pad contacts">
+    <div class="heading"><h2>Контакти</h2><a href="${url}&amp;form=client">Редагувати</a></div>
+    <dl>
+      <dt>Телефон</dt><dd>${h(client.Phone)}</dd>
+      <dt>Адреса</dt><dd>${h(client.Address)}</dd>
+    </dl></section>`;
+  const addCar = form === 'car' && !car ? '' :
+    `<a class="button" href="${url}&amp;form=car">+ Додати авто</a>`;
   const fleet = table(['Автомобіль', 'Рік', 'Дані', 'Приймання та історія'], cars.map(c => [
     vehicle(c), c.ManufactureYear, `<a href="${carUrl(c.CarID)}&amp;form=car">Редагувати</a>`,
     c === car && !form ? '<span class="badge blue">Вибрано</span>' :
@@ -148,7 +152,7 @@ function intake(client, cars, car, history, form) {
   let content = '';
   if (form === 'client') content = clientForm(client);
   else if (form === 'car') {
-    content = editor((car ? 'Редагування авто' : 'Нове авто') + ' · ' + fullName(client),
+    content = editor(car ? 'Редагування авто' : 'Нове авто',
       car ? '/admin/cars/' + car.CarID : '/admin/clients/' + clientId + '/cars',
       input('Марка', 'brand', car?.Brand, 50)
         + input('Реєстраційний номер', 'registrationNumber', car?.RegistrationNumber, 20)
@@ -160,20 +164,22 @@ function intake(client, cars, car, history, form) {
       history.slice().reverse().map(r => ['№' + r.RepairID, day(r.StartDate), day(r.EndDate),
         status(r.Status), openRepair(r)]), 'Цей автомобіль ще не має звернень.');
     content = `<div class="split" id="history">
-      <section class="pad stack"><div><h2>Нове звернення</h2><p>${vehicle(car)}</p></div>
+      <section class="pad stack"><div><h2>Приймання авто</h2><p>${vehicle(car)}</p></div>
         <form class="receive" method="post" action="/admin/repairs">
           <input type="hidden" name="clientId" value="${clientId}">
           <input type="hidden" name="carId" value="${car.CarID}">
           ${dateField('Дата приймання')}<button>Зареєструвати ремонт</button>
         </form></section>
-      <section><div class="pad"><h2>Історія ремонтів</h2><p>${vehicle(car)}</p></div>${list}</section>
+      <section><div class="heading pad"><h2>Історія ремонтів</h2>
+        <span class="plate">${h(car.RegistrationNumber)}</span></div>${list}</section>
     </div>`;
   }
   return page('Клієнти й автомобілі', `<a class="back" href="/admin/intake">← Усі клієнти й автомобілі</a>
-    <div class="heading"><h1>Клієнти й автомобілі</h1>
-      ${form === 'car' && !car ? '' : `<a class="button" href="${url}&amp;form=car">+ Додати авто</a>`}</div>
+    <div class="heading client-title"><h1>${fullName(client)}</h1><span>Клієнт №${clientId}</span></div>
     ${form ? content : ''}
-    <div class="split">${contacts}<section><h2 class="pad">Автомобілі клієнта</h2>${fleet}</section></div>
+    <div class="split">${contacts}
+      <section><div class="heading pad"><h2>Автомобілі клієнта</h2>${addCar}</div>${fleet}</section>
+    </div>
     ${form ? '' : content}`, 'intake');
 }
 
