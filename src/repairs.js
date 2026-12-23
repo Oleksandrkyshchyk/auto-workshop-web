@@ -2,7 +2,7 @@ const express = require('express');
 const { pool } = require('./db');
 const pages = require('./pages');
 const { requireValue, id, price } = require('./validation');
-const { records, typesSql } = require('./records');
+const { records, typesSql, listPage, searchTerm } = require('./records');
 
 function date(value, earliest) {
   requireValue(typeof value === 'string' && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value),
@@ -148,15 +148,26 @@ async function close(req, res) {
 
 async function mine(req, res) {
   const { mechanicId } = req.session.user;
-  const [works] = await pool.execute(`SELECT w.RepairWorkID, w.StartDate, w.EndDate, t.Name AS WorkName,
+  const term = searchTerm(req.query);
+  const state = req.query.state ?? 'all';
+  const states = {
+    all: '1 = 1',
+    assigned: 'w.StartDate IS NULL AND w.EndDate IS NULL',
+    active: 'w.StartDate IS NOT NULL AND w.EndDate IS NULL',
+    done: 'w.EndDate IS NOT NULL'
+  };
+  requireValue(typeof state === 'string' && Object.hasOwn(states, state), 'Невідомий стан роботи.');
+  const result = await listPage(`SELECT w.RepairWorkID, w.StartDate, w.EndDate, t.Name AS WorkName,
       r.RepairID, r.Status, r.StartDate AS Received, r.EndDate AS Closed,
       c.Brand, c.RegistrationNumber, c.ManufactureYear
     FROM repairwork w JOIN repair r ON r.RepairID = w.RepairID
     JOIN car c ON c.CarID = r.CarID JOIN worktype t ON t.WorkTypeID = w.WorkTypeID
-    WHERE w.MechanicID = ?
-    ORDER BY w.EndDate IS NULL DESC, w.StartDate IS NOT NULL DESC, w.RepairWorkID DESC`, [mechanicId]);
+    WHERE w.MechanicID = ? AND ${states[state]}
+      AND LOCATE(?, CONCAT_WS(' ', t.Name, c.Brand, c.RegistrationNumber, w.RepairWorkID, r.RepairID)) > 0`,
+    [mechanicId, term], 'w.EndDate IS NULL DESC, w.StartDate IS NOT NULL DESC, w.RepairWorkID DESC',
+    req.query.page);
   const [types] = await pool.execute(typesSql);
-  res.send(pages.mine(works, types, mechanicId));
+  res.send(pages.mine(result, types, mechanicId, term, state));
 }
 
 async function finish(req, res) {

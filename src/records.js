@@ -10,7 +10,7 @@ const catalogs = {
   types: { key: 'WorkTypeID', sql: typesSql },
   mechanics: { key: 'MechanicID', sql: 'SELECT MechanicID, LastName, FirstName, MiddleName FROM mechanic ORDER BY LastName, FirstName' },
   parts: { key: 'SparePartID', sql: `SELECT p.SparePartID, p.Name, p.SupplierID, s.Name AS Supplier
-    FROM sparepart p JOIN supplier s ON s.SupplierID = p.SupplierID ORDER BY p.Name, s.Name` },
+    FROM sparepart p JOIN supplier s ON s.SupplierID = p.SupplierID` },
   suppliers: { key: 'SupplierID', sql: suppliersSql }
 };
 
@@ -22,6 +22,21 @@ function text(value, max, optional = false) {
   requireValue([...trimmed].length <= max && !/[\x00-\x1f]/.test(trimmed),
     `Перевірте текст поля. Максимальна довжина — ${max} символів.`);
   return trimmed || null;
+}
+
+function searchTerm(query) {
+  return text(query.q, 152, true) || '';
+}
+
+async function listPage(sql, params, orderBy, requested = '1') {
+  const size = 20;
+  const number = id(requested);
+  const [[{ total }]] = await pool.execute(`SELECT COUNT(*) AS total FROM (${sql}) AS matches`, params);
+  const last = Math.max(1, Math.ceil(total / size));
+  const current = Math.min(number, last);
+  const [rows] = await pool.execute(`${sql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
+    [...params, size, (current - 1) * size]);
+  return { rows, total, current, last };
 }
 
 function phone(value) {
@@ -50,17 +65,17 @@ async function save(recordId, insert, update, values) {
 
 records.get('/intake', async (req, res) => {
   const { clientId, carId, form } = req.query;
-  const term = text(req.query.q, 152, true) || '';
+  const term = searchTerm(req.query);
   if (!clientId) {
     requireValue(!carId && (!form || form === 'client'), 'Спочатку виберіть клієнта.');
-    const [clients] = await pool.execute(`SELECT c.ClientID, c.Phone,
+    const result = await listPage(`SELECT c.ClientID, c.Phone,
       CONCAT_WS(' ', c.LastName, c.FirstName, c.MiddleName) AS FullName,
       a.CarID, a.Brand, a.RegistrationNumber
       FROM client c LEFT JOIN car a ON a.ClientID = c.ClientID
       WHERE LOCATE(?, CONCAT_WS(' ', c.LastName, c.FirstName, c.MiddleName)) > 0
-         OR LOCATE(?, a.RegistrationNumber) > 0
-      ORDER BY c.LastName, c.FirstName, c.ClientID, a.Brand`, [term, term]);
-    return res.send(pages.clients(clients, term, form));
+         OR LOCATE(?, a.RegistrationNumber) > 0`, [term, term],
+      'c.LastName, c.FirstName, c.ClientID, a.Brand, a.CarID', req.query.page);
+    return res.send(pages.clients(result, term, form));
   }
   const owner = id(clientId);
   const [[client]] = await pool.execute(`SELECT ClientID, LastName, FirstName, MiddleName, Address, Phone
@@ -119,18 +134,30 @@ records.get('/catalog', async (req, res) => {
   const { tab = 'types', edit } = req.query;
   requireValue(typeof tab === 'string' && Object.hasOwn(catalogs, tab), 'Невідома вкладка.', 404);
   const { sql, key } = catalogs[tab];
-  const [rows] = await pool.execute(sql);
+  const term = tab === 'parts' ? searchTerm(req.query) : '';
+  let rows, result;
+  if (tab === 'parts') {
+    result = await listPage(`${sql} WHERE LOCATE(?, p.Name) > 0 OR LOCATE(?, s.Name) > 0`,
+      [term, term], 'p.Name, s.Name, p.SparePartID', req.query.page);
+    rows = result.rows;
+  } else {
+    [rows] = await pool.execute(sql);
+  }
   let record;
   if (edit === 'new') {
     requireValue(tab !== 'mechanics', 'Додавання майстрів недоступне.', 403);
     record = {};
   } else if (edit !== undefined) {
     const recordId = id(edit);
-    record = rows.find(row => row[key] === recordId);
+    if (tab === 'parts') {
+      [[record]] = await pool.execute(`${sql} WHERE p.SparePartID = ?`, [recordId]);
+    } else {
+      record = rows.find(row => row[key] === recordId);
+    }
     requireValue(record, 'Запис не знайдено.', 404);
   }
   const [suppliers] = tab === 'parts' && record ? await pool.execute(suppliersSql) : [[]];
-  res.send(pages.catalog(tab, key, rows, record, suppliers));
+  res.send(pages.catalog(tab, key, rows, record, suppliers, result, term));
 });
 
 records.post(['/catalog/:tab', '/catalog/:tab/:id'], async (req, res) => {
@@ -187,4 +214,4 @@ records.use((err, req, res, next) => {
   res.status(err.status).send(pages.error(err.message, back));
 });
 
-module.exports = { records, typesSql };
+module.exports = { records, typesSql, listPage, searchTerm };

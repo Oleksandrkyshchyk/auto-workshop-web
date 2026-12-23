@@ -61,6 +61,32 @@ function table(headings, rows, empty) {
   </table></div>`;
 }
 
+function listUrl(path, filters, number) {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(filters)) {
+    if (value) params.set(name, value);
+  }
+  if (number > 1) params.set('page', number);
+  return params.size ? path + '?' + h(params.toString()) : path;
+}
+
+function pagination({ current, last, total }, path, filters) {
+  const numbers = [1, current - 1, current, current + 1, last];
+  const links = [];
+  let previous = 0;
+  for (const n of numbers) {
+    if (n <= previous || n > last) continue;
+    if (n > previous + 1) links.push('<span>…</span>');
+    links.push(n === current ? `<strong aria-current="page">${n}</strong>` :
+      `<a href="${listUrl(path, filters, n)}" aria-label="Сторінка ${n}">${n}</a>`);
+    previous = n;
+  }
+  return `<div class="pager">
+    <span>Знайдено: ${total} · Сторінка ${current} з ${last}</span>
+    ${last > 1 ? `<div class="page-links">${links.join('')}</div>` : ''}
+  </div>`;
+}
+
 function openRepair(row) {
   return `<a href="/admin/repairs/${row.RepairID}" aria-label="Відкрити ремонт №${row.RepairID}">Відкрити →</a>`;
 }
@@ -113,7 +139,8 @@ function clientForm(client = {}) {
     id ? '/admin/intake?clientId=' + id : '/admin/intake');
 }
 
-function clients(rows, term, form) {
+function clients(result, term, form) {
+  const { rows } = result;
   const list = table(['Клієнт', 'Телефон', 'Автомобіль', 'Дії'], rows.map(c => {
     const link = '/admin/intake?clientId=' + c.ClientID;
     return [`<a class="name" href="${link}">${h(c.FullName)}</a><small>Клієнт №${c.ClientID}</small>`,
@@ -129,7 +156,7 @@ function clients(rows, term, form) {
       <input name="q" type="search" aria-label="Пошук клієнтів і авто" placeholder="ПІБ або реєстраційний номер"
         maxlength="152" value="${h(term)}">
       <button class="outline">Знайти</button>${term ? '<a href="/admin/intake">Очистити</a>' : ''}
-    </form>${list}</section>`, 'intake');
+    </form>${list}${pagination(result, '/admin/intake', { q: term })}</section>`, 'intake');
 }
 
 function intake(client, cars, car, history, form) {
@@ -203,8 +230,8 @@ function catalogFields(tab, row, suppliers) {
       'inputmode="decimal" pattern="[0-9]{1,4}([.,][0-9]{1,2})?"');
 }
 
-function catalog(tab, key, rows, record, suppliers) {
-  const url = '/admin/catalog?tab=' + tab;
+function catalog(tab, key, rows, record, suppliers, result, term) {
+  const url = listUrl('/admin/catalog', { tab, q: term }, result?.current);
   const nav = Object.entries(tabs).map(([name, label]) =>
     `<a href="/admin/catalog?tab=${name}" ${tab === name ? 'aria-current="page"' : ''}>${label}</a>`).join('');
   const columns = {
@@ -219,15 +246,21 @@ function catalog(tab, key, rows, record, suppliers) {
     if (tab === 'parts') cells.push(h(r.Supplier));
     if (tab === 'suppliers') cells.push(h(r.Phone));
     return [...cells, `<a href="${url}&amp;edit=${r[key]}">Редагувати</a>`];
-  }), 'Записів ще немає.');
+  }), term ? 'Запчастин не знайдено.' : 'Записів ще немає.');
+  const search = tab === 'parts' ? `<form class="search pad" method="get" action="/admin/catalog">
+    <input type="hidden" name="tab" value="parts">
+    <input name="q" type="search" aria-label="Пошук запчастин" placeholder="Назва запчастини або постачальник"
+      maxlength="152" value="${h(term)}">
+    <button class="outline">Знайти</button>${term ? '<a href="/admin/catalog?tab=parts">Очистити</a>' : ''}
+  </form>` : '';
   const add = tab !== 'mechanics' && !record ? `<a class="button" href="${url}&amp;edit=new">+ Додати</a>` : '';
   const form = record ? editor(record[key] ? 'Редагування запису' : 'Новий запис',
     '/admin/catalog/' + tab + (record[key] ? '/' + record[key] : ''),
     catalogFields(tab, record, suppliers), url) : '';
   return page('Довідники', `<h1>Довідники</h1>
     <nav class="tabs" aria-label="Довідники">${nav}</nav>${form}
-    <section><div class="heading pad"><h2>${tabs[tab]} <span class="count">${rows.length}</span></h2>
-      ${add}</div>${list}</section>`, 'catalog');
+    <section><div class="heading pad"><h2>${tabs[tab]} <span class="count">${result?.total ?? rows.length}</span></h2>
+      ${add}</div>${search}${list}${result ? pagination(result, '/admin/catalog', { tab, q: term }) : ''}</section>`, 'catalog');
 }
 
 function actionDate(action, min, label) {
@@ -240,10 +273,14 @@ function assignment(url, types, mechanics, parts) {
   return `<details class="panel" id="assign"><summary>Призначити роботу</summary>
     <form method="post" action="${url}/works" class="pad stack">
       <div class="fields">
-        <label>Вид роботи<select name="typeId" required>
-          <option value="" disabled selected>Виберіть роботу</option>
-          ${types.map(t => `<option value="${t.WorkTypeID}" data-base="${t.BasePrice}" data-hours="${t.StandardDuration}">${h(t.Name)} · ${money(t.BasePrice)}</option>`).join('')}
-        </select><small id="base-price"></small></label>
+        <div class="type-picker">
+          <label for="typeId">Вид роботи</label>
+          <input type="search" id="type-search" aria-label="Пошук виду роботи" placeholder="Пошук за назвою" autocomplete="off">
+          <select id="typeId" name="typeId" required>
+            <option value="" disabled selected>Виберіть роботу</option>
+            ${types.map(t => `<option value="${t.WorkTypeID}" data-base="${t.BasePrice}" data-hours="${t.StandardDuration}">${h(t.Name)} · ${money(t.BasePrice)}</option>`).join('')}
+          </select><small id="base-price" aria-live="polite"></small>
+        </div>
         <label>Майстер<select name="mechanicId" required>
           <option value="" disabled selected>Виберіть майстра</option>
           ${mechanics.map(m => `<option value="${m.MechanicID}">${h(m.FullName)}</option>`).join('')}
@@ -254,6 +291,16 @@ function assignment(url, types, mechanics, parts) {
         </label>
       </div>
       <fieldset><legend>Запчастини <small>за потреби</small></legend>
+        <div class="part-tools">
+          <input type="search" id="part-search" aria-label="Пошук запчастин"
+            placeholder="Назва запчастини або постачальник" autocomplete="off">
+          <div class="part-pages">
+            <button type="button" class="outline" id="part-prev" aria-label="Попередні запчастини">←</button>
+            <span id="part-count" aria-live="polite"></span>
+            <button type="button" class="outline" id="part-next" aria-label="Наступні запчастини">→</button>
+          </div>
+        </div>
+        <div id="chosen-parts" hidden></div>
         <div class="parts">${parts.map(p => `<label class="choice">
           <input type="checkbox" name="partId" value="${p.SparePartID}">
           <span>${h(p.Name)}<small>${h(p.Supplier)}</small></span></label>`).join('')}</div>
@@ -305,7 +352,9 @@ function card({ repair: r, works, total, types, mechanics, parts }) {
     ${actions}`);
 }
 
-function mine(works, types, mechanicId) {
+function mine(result, types, mechanicId, term, state) {
+  const { rows: works } = result;
+  const states = { all: 'Усі', assigned: 'Призначені', active: 'У роботі', done: 'Виконані' };
   const list = table(['Робота', 'Автомобіль', 'Ремонт', 'Початок', 'Завершення'],
     works.map(w => [
       `<strong>${h(w.WorkName)}</strong><small>Робота №${w.RepairWorkID}</small>${workState(w)}`,
@@ -316,11 +365,23 @@ function mine(works, types, mechanicId) {
       w.StartDate && !w.EndDate && !w.Closed && w.Status !== 'Завершено'
         ? actionDate(`/mechanic/works/${w.RepairWorkID}/finish`, w.StartDate, 'Виконано')
         : day(w.EndDate)
-    ]), 'Вам ще не призначено робіт.');
+    ]), term || state !== 'all' ? 'За цими умовами робіт не знайдено.' : 'Вам ще не призначено робіт.');
   const catalog = table(['Вид роботи', 'Базова ціна', 'Норма, год'],
     types.map(t => [h(t.Name), money(t.BasePrice), t.StandardDuration.replace('.', ',')]), 'Видів робіт немає.');
   return page('Мої роботи', `<h1>Мої роботи</h1>
-    <section>${list}</section><details class="panel"><summary>Види робіт</summary>${catalog}</details>`,
+    <section>
+      <form class="search pad work-filter" method="get" action="/mechanic">
+        <input name="q" type="search" aria-label="Пошук робіт" placeholder="Вид роботи, авто, № роботи чи ремонту"
+          maxlength="152" value="${h(term)}">
+        <select name="state" aria-label="Стан роботи">
+          ${Object.entries(states).map(([key, label]) =>
+            `<option value="${key}" ${key === state ? 'selected' : ''}>${label}</option>`).join('')}
+        </select>
+        <button class="outline">Застосувати</button>
+        ${term || state !== 'all' ? '<a href="/mechanic">Очистити</a>' : ''}
+      </form>
+      ${list}${pagination(result, '/mechanic', { q: term, state })}
+    </section><details class="panel"><summary>Види робіт</summary>${catalog}</details>`,
     'mine', mechanicId);
 }
 
