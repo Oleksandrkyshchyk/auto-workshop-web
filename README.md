@@ -24,6 +24,8 @@ Node.js 24+, Express 5, express-session, mysql2, MySQL 8.4, HTML, CSS і JavaScr
 & "D:\Tools\MySQL\MySQL Server 8.4\bin\mysql.exe" --no-defaults --no-login-paths --host=127.0.0.1 --port=3306 --ssl-mode=REQUIRED --user=root --password --default-character-set=utf8mb4 --execute="source db/grants.sql"
 ```
 
+Для форм клієнтів, авто й довідників підготуйте `secrets/demo-input.json` у форматі `secrets/accounts.json` з одним адміністратором і п’ятьма майстрами за їхніми `mechanicId`. Один раз виконайте `.\db\update-access.ps1`. Скрипт надасть права, оновить обліковки та замінить `secrets/accounts.json` підготовленим файлом.
+
 ### Запуск сервера
 
 ```powershell

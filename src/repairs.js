@@ -1,16 +1,8 @@
 const express = require('express');
 const { pool } = require('./db');
 const pages = require('./pages');
-
-function requireValue(condition, message, status = 400) {
-  if (!condition) throw Object.assign(new Error(message), { status });
-}
-
-function id(value) {
-  requireValue(typeof value === 'string' && /^[1-9]\d{0,9}$/.test(value)
-    && Number(value) <= 4294967295, 'Некоректний ідентифікатор.');
-  return Number(value);
-}
+const { requireValue, id, price } = require('./validation');
+const { records, typesSql } = require('./records');
 
 function date(value, earliest) {
   requireValue(typeof value === 'string' && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value),
@@ -21,12 +13,6 @@ function date(value, earliest) {
   requireValue(value <= pages.today(), 'Дата події не може бути в майбутньому.');
   requireValue(!earliest || value >= earliest, 'Дата не може передувати ' + earliest + '.');
   return value;
-}
-
-function price(value) {
-  requireValue(typeof value === 'string' && /^\d{1,8}([.,]\d{1,2})?$/.test(value),
-    'Вкажіть ціну від 0,00 до 99 999 999,99 грн із точністю до копійок.');
-  return value.replace(',', '.');
 }
 
 async function transaction(action) {
@@ -59,7 +45,6 @@ async function changeRepair(repairId, action) {
 const mechanicsSql = `SELECT m.MechanicID, CONCAT_WS(' ', m.LastName, m.FirstName, m.MiddleName) AS FullName
   FROM mechanic m JOIN web_user u ON u.MechanicID = m.MechanicID
   WHERE u.Role = 'mechanic' ORDER BY m.LastName, m.FirstName`;
-const typesSql = 'SELECT WorkTypeID, Name, BasePrice, StandardDuration FROM worktype ORDER BY Name';
 const partsSql = `SELECT p.SparePartID, p.Name, s.Name AS Supplier
   FROM sparepart p JOIN supplier s ON s.SupplierID = p.SupplierID ORDER BY p.Name, s.Name`;
 
@@ -69,20 +54,6 @@ async function active(req, res) {
     WHERE LOCATE(?, CONCAT_WS(' ', RepairID, Brand, RegistrationNumber, ClientName, Status)) > 0
     ORDER BY StartDate DESC, RepairID DESC`, [term]);
   res.send(pages.active(rows, term));
-}
-
-async function intake(req, res) {
-  const clientId = req.query.clientId ? id(req.query.clientId) : null;
-  const carId = req.query.carId ? id(req.query.carId) : null;
-  const [clients] = await pool.execute(`SELECT ClientID,
-    CONCAT_WS(' ', LastName, FirstName, MiddleName) AS FullName FROM client ORDER BY LastName, FirstName`);
-  const [cars] = await pool.execute(`SELECT CarID, Brand, RegistrationNumber, ManufactureYear
-    FROM car WHERE ClientID = ? ORDER BY Brand, RegistrationNumber`, [clientId]);
-  const car = cars.find(row => row.CarID === carId);
-  requireValue(!carId || car, 'Автомобіль не належить вибраному клієнту.');
-  let history = [];
-  if (car) [[history]] = await pool.execute('CALL GetCarRepairHistory(?)', [carId]);
-  res.send(pages.intake(clients, clientId, cars, car, history));
 }
 
 async function receive(req, res) {
@@ -218,7 +189,7 @@ module.exports = function routes(requireRole) {
     next();
   });
   router.get('/admin', active);
-  router.get('/admin/intake', intake);
+  router.use('/admin', records);
   router.post('/admin/repairs', receive);
   router.get('/admin/repairs/:id', card);
   router.post('/admin/repairs/:id/works', assign);

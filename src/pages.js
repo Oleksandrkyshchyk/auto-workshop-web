@@ -43,7 +43,8 @@ function vehicle(c) {
 
 function page(title, content, tab = 'repairs', mechanicId) {
   const links = mechanicId ? [['mine', '/mechanic', 'Мої роботи']] :
-    [['repairs', '/admin', 'Ремонти'], ['intake', '/admin/intake', 'Приймання й історія']];
+    [['repairs', '/admin', 'Ремонти'], ['intake', '/admin/intake', 'Клієнти й автомобілі'],
+      ['catalog', '/admin/catalog', 'Довідники']];
   const nav = links.map(([key, url, label]) =>
     `<a href="${url}" ${key === tab ? 'aria-current="page"' : ''}>${label}</a>`).join('');
   const role = mechanicId ? 'Майстер №' + mechanicId : 'Адміністратор';
@@ -81,34 +82,146 @@ function active(rows, term) {
     </section>`);
 }
 
-function intake(clients, clientId, cars, car, history) {
-  const chooseClient = `<form method="get" action="/admin/intake">
-    <label>Клієнт<select name="clientId" data-auto required>
-      <option disabled ${!clientId ? 'selected' : ''} value="">Виберіть клієнта</option>
-      ${clients.map(c => `<option value="${c.ClientID}" ${c.ClientID === clientId ? 'selected' : ''}>
-        ${h(c.FullName)} · №${c.ClientID}</option>`).join('')}
-    </select></label><button class="outline">Вибрати клієнта</button></form>`;
-  const chooseCar = !clientId ? '<p>Спочатку виберіть власника автомобіля.</p>' :
-    !cars.length ? '<p>У клієнта немає зареєстрованих автомобілів.</p>' :
-    `<form method="get" action="/admin/intake"><input type="hidden" name="clientId" value="${clientId}">
-    <label>Автомобіль<select name="carId" data-auto required>
-      <option disabled ${!car ? 'selected' : ''} value="">Виберіть авто</option>
-      ${cars.map(c => `<option value="${c.CarID}" ${c.CarID === car?.CarID ? 'selected' : ''}>
-        ${h(c.Brand)} · ${h(c.RegistrationNumber)} · ${c.ManufactureYear} р.</option>`).join('')}
-    </select></label><button class="outline">Показати історію</button></form>`;
-  const receive = car ? `<form class="receive" method="post" action="/admin/repairs">
-    <input type="hidden" name="clientId" value="${clientId}">
-    <input type="hidden" name="carId" value="${car.CarID}">
-    ${dateField('Дата приймання')}<button>Зареєструвати ремонт</button>
-  </form>` : '';
-  const list = table(['Ремонт','Прийнято','Закрито','Стан','Картка'],
-    history.slice().reverse().map(r => ['№' + r.RepairID, day(r.StartDate), day(r.EndDate),
-      status(r.Status), openRepair(r)]),
-    car ? 'Цей автомобіль ще не має звернень.' : 'Виберіть автомобіль, щоб побачити всі звернення.');
-  return page('Приймання й історія', `<h1>Приймання й історія</h1><div class="split">
-    <section class="pad stack"><h2>Нове звернення</h2>${chooseClient}${chooseCar}${receive}</section>
-    <section><div class="pad"><h2>Історія ремонтів</h2>
-      ${car ? `<p>${vehicle(car)}</p>` : ''}</div>${list}</section></div>`, 'intake');
+function input(label, name, value, max, attrs = '', required = true) {
+  return `<label>${label}<input name="${name}" value="${h(value ?? '')}" maxlength="${max}"
+    ${attrs} ${required ? 'required' : ''}></label>`;
+}
+
+function editor(title, action, fields, cancel) {
+  return `<section class="pad stack"><h2>${title}</h2>
+    <form method="post" action="${action}">
+      <div class="fields edit">${fields}</div>
+      <div class="action"><button>Зберегти</button><a class="outline" href="${cancel}">Скасувати</a></div>
+    </form></section>`;
+}
+
+function personFields(row) {
+  return input('Прізвище', 'lastName', row.LastName, 50)
+    + input('Ім’я', 'firstName', row.FirstName, 50)
+    + input('По батькові (за наявності)', 'middleName', row.MiddleName, 50, '', false);
+}
+
+function fullName(row) {
+  return h([row.LastName, row.FirstName, row.MiddleName].filter(Boolean).join(' '));
+}
+
+function clientForm(client = {}) {
+  const id = client.ClientID;
+  return editor(id ? 'Редагування клієнта' : 'Новий клієнт', '/admin/clients' + (id ? '/' + id : ''),
+    personFields(client) + input('Телефон', 'phone', client.Phone, 20, 'type="tel"')
+      + input('Адреса', 'address', client.Address, 255),
+    id ? '/admin/intake?clientId=' + id : '/admin/intake');
+}
+
+function clients(rows, term, form) {
+  const list = table(['Клієнт', 'Телефон', 'Автомобіль', 'Дії'], rows.map(c => {
+    const link = '/admin/intake?clientId=' + c.ClientID;
+    return [`<a class="name" href="${link}">${h(c.FullName)}</a><small>Клієнт №${c.ClientID}</small>`,
+      h(c.Phone), c.CarID ? vehicle(c) : '—',
+      c.CarID ? `<a href="${link}&amp;carId=${c.CarID}">Вибрати авто →</a>` :
+        `<a href="${link}&amp;form=car">Додати авто →</a>`];
+  }), 'Клієнтів і автомобілів не знайдено.');
+  return page('Клієнти й автомобілі', `
+    <div class="heading"><h1>Клієнти й автомобілі</h1>
+      ${form ? '' : '<a class="button" href="/admin/intake?form=client">+ Додати клієнта</a>'}</div>
+    ${form ? clientForm() : ''}
+    <section><form class="search pad" method="get" action="/admin/intake">
+      <input name="q" type="search" aria-label="Пошук клієнтів і авто" placeholder="ПІБ або реєстраційний номер"
+        maxlength="152" value="${h(term)}">
+      <button class="outline">Знайти</button>${term ? '<a href="/admin/intake">Очистити</a>' : ''}
+    </form>${list}</section>`, 'intake');
+}
+
+function intake(client, cars, car, history, form) {
+  const clientId = client.ClientID;
+  const url = '/admin/intake?clientId=' + clientId;
+  const carUrl = id => url + '&amp;carId=' + id;
+  const contacts = `<section class="pad stack">
+    <div><small>Клієнт №${clientId}</small><h2>${fullName(client)}</h2></div>
+    <div><small>Телефон</small>${h(client.Phone)}<small>Адреса</small>${h(client.Address)}</div>
+    <a href="${url}&amp;form=client">Редагувати клієнта</a></section>`;
+  const fleet = table(['Автомобіль', 'Рік', 'Дані', 'Приймання та історія'], cars.map(c => [
+    vehicle(c), c.ManufactureYear, `<a href="${carUrl(c.CarID)}&amp;form=car">Редагувати</a>`,
+    c === car && !form ? '<span class="badge blue">Вибрано</span>' :
+      `<a href="${carUrl(c.CarID)}#history">Вибрати →</a>`
+  ]), 'У клієнта ще немає зареєстрованих авто.');
+  let content = '';
+  if (form === 'client') content = clientForm(client);
+  else if (form === 'car') {
+    content = editor((car ? 'Редагування авто' : 'Нове авто') + ' · ' + fullName(client),
+      car ? '/admin/cars/' + car.CarID : '/admin/clients/' + clientId + '/cars',
+      input('Марка', 'brand', car?.Brand, 50)
+        + input('Реєстраційний номер', 'registrationNumber', car?.RegistrationNumber, 20)
+        + input('Рік випуску', 'year', car?.ManufactureYear, 4,
+          `type="number" min="1886" max="${new Date().getFullYear()}"`),
+      car ? carUrl(car.CarID) : url);
+  } else if (car) {
+    const list = table(['Ремонт', 'Прийнято', 'Закрито', 'Стан', 'Картка'],
+      history.slice().reverse().map(r => ['№' + r.RepairID, day(r.StartDate), day(r.EndDate),
+        status(r.Status), openRepair(r)]), 'Цей автомобіль ще не має звернень.');
+    content = `<div class="split" id="history">
+      <section class="pad stack"><div><h2>Нове звернення</h2><p>${vehicle(car)}</p></div>
+        <form class="receive" method="post" action="/admin/repairs">
+          <input type="hidden" name="clientId" value="${clientId}">
+          <input type="hidden" name="carId" value="${car.CarID}">
+          ${dateField('Дата приймання')}<button>Зареєструвати ремонт</button>
+        </form></section>
+      <section><div class="pad"><h2>Історія ремонтів</h2><p>${vehicle(car)}</p></div>${list}</section>
+    </div>`;
+  }
+  return page('Клієнти й автомобілі', `<a class="back" href="/admin/intake">← Усі клієнти й автомобілі</a>
+    <div class="heading"><h1>Клієнти й автомобілі</h1>
+      ${form === 'car' && !car ? '' : `<a class="button" href="${url}&amp;form=car">+ Додати авто</a>`}</div>
+    ${form ? content : ''}
+    <div class="split">${contacts}<section><h2 class="pad">Автомобілі клієнта</h2>${fleet}</section></div>
+    ${form ? '' : content}`, 'intake');
+}
+
+const tabs = {
+  types: 'Види робіт', mechanics: 'Майстри', parts: 'Запчастини', suppliers: 'Постачальники'
+};
+
+function catalogFields(tab, row, suppliers) {
+  if (tab === 'mechanics') return personFields(row);
+  const name = input('Назва', 'name', row.Name, 100);
+  if (tab === 'suppliers') return name + input('Телефон', 'phone', row.Phone, 20, 'type="tel"');
+  if (tab === 'parts') {
+    return name + `<label>Постачальник<select name="supplierId" required>
+      <option value="">Виберіть постачальника</option>
+      ${suppliers.map(s => `<option value="${s.SupplierID}" ${s.SupplierID === row.SupplierID ? 'selected' : ''}>
+        ${h(s.Name)} · ${h(s.Phone)}</option>`).join('')}</select></label>`;
+  }
+  return name + input('Базова ціна, грн', 'basePrice', row.BasePrice?.replace('.', ','), 11,
+    'inputmode="decimal" pattern="[0-9]{1,8}([.,][0-9]{1,2})?"')
+    + input('Нормативна тривалість, год', 'duration', row.StandardDuration?.replace('.', ','), 7,
+      'inputmode="decimal" pattern="[0-9]{1,4}([.,][0-9]{1,2})?"');
+}
+
+function catalog(tab, key, rows, record, suppliers) {
+  const url = '/admin/catalog?tab=' + tab;
+  const nav = Object.entries(tabs).map(([name, label]) =>
+    `<a href="/admin/catalog?tab=${name}" ${tab === name ? 'aria-current="page"' : ''}>${label}</a>`).join('');
+  const columns = {
+    types: ['Назва', 'Базова ціна', 'Норма, год'],
+    mechanics: ['№', 'ПІБ'],
+    parts: ['Назва', 'Постачальник'],
+    suppliers: ['Назва', 'Телефон']
+  };
+  const list = table([...columns[tab], 'Дії'], rows.map(r => {
+    const cells = tab === 'mechanics' ? [r.MechanicID, fullName(r)] : [h(r.Name)];
+    if (tab === 'types') cells.push(money(r.BasePrice), r.StandardDuration.replace('.', ','));
+    if (tab === 'parts') cells.push(h(r.Supplier));
+    if (tab === 'suppliers') cells.push(h(r.Phone));
+    return [...cells, `<a href="${url}&amp;edit=${r[key]}">Редагувати</a>`];
+  }), 'Записів ще немає.');
+  const add = tab !== 'mechanics' && !record ? `<a class="button" href="${url}&amp;edit=new">+ Додати</a>` : '';
+  const form = record ? editor(record[key] ? 'Редагування запису' : 'Новий запис',
+    '/admin/catalog/' + tab + (record[key] ? '/' + record[key] : ''),
+    catalogFields(tab, record, suppliers), url) : '';
+  return page('Довідники', `<h1>Довідники</h1>
+    <nav class="tabs" aria-label="Довідники">${nav}</nav>${form}
+    <section><div class="heading pad"><h2>${tabs[tab]} <span class="count">${rows.length}</span></h2>
+      ${add}</div>${list}</section>`, 'catalog');
 }
 
 function actionDate(action, min, label) {
@@ -214,4 +327,4 @@ function error(message, back) {
     <a class="outline" href="${back}">Повернутися до списку</a></section></main></body></html>`;
 }
 
-module.exports = { today, active, intake, card, mine, error };
+module.exports = { today, active, clients, intake, catalog, card, mine, error };

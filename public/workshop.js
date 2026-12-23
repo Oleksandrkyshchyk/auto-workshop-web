@@ -1,8 +1,3 @@
-for (const select of document.querySelectorAll('select[data-auto]')) {
-  select.addEventListener('change', () => select.form.requestSubmit());
-  select.form.querySelector('button').hidden = true;
-}
-
 const kind = document.querySelector('select[name="typeId"]');
 if (kind) {
   const price = kind.form.elements.actualPrice;
