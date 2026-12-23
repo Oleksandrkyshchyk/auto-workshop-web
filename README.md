@@ -1,30 +1,54 @@
 # Auto Workshop Web
 
-Внутрішній вебзастосунок для адміністратора й майстрів автомайстерні. Призначений для обліку клієнтів, автомобілів і ремонтних робіт. Курсовий проєкт із реляційних баз даних, варіант №12.
+Курсовий проєкт з дисципліни «Реляційні бази даних». Варіант №12 — Майстерня з ремонту автомобілів.
 
-## Стек
+Внутрішній вебзастосунок для обліку клієнтів, автомобілів, ремонтів, ремонтних робіт і довідників. Передбачено дві ролі: адміністратор і майстер.
 
-Node.js 24+, Express 5, express-session, mysql2, MySQL 8.4, HTML, CSS і JavaScript.
+## Технології
+
+- Node.js 24, Express 5, JavaScript
+- HTML, CSS
+- MySQL 8.4, mysql2
+- express-session
+
+## База даних
+
+Демонстраційний набір містить 600 клієнтів, 700 автомобілів, 1000 ремонтів, 3000 ремонтних робіт, 5 майстрів, 30 видів робіт, 200 запчастин, 10 постачальників та 2000 зв’язків робіт із запчастинами (7545 записів у дев’яти основних таблицях).
 
 ## Локальний запуск у Windows
 
-Виконуйте команди в PowerShell із кореня репозиторію. Запустіть MySQL на `127.0.0.1:3306`.
+Команди виконуються в PowerShell із кореня репозиторію. MySQL має бути запущений на `127.0.0.1:3306`.
 
-### Перше налаштування
+### Початкове налаштування
 
-1. Встановіть залежності командою `npm ci`.
-2. Створіть каталог `secrets` і збережіть у `secrets/mysql-public.pem` довірений відкритий RSA-ключ автентифікації локального сервера MySQL у форматі PEM.
-3. Якщо схема `auto_workshop_web` та акаунт `aw_web` ще не створені, виконайте `.\db\setup.ps1`. У прихованому запиті введіть пароль MySQL для `root`.
-
-Скрипт створює БД, облікові записи та локальні файли `.env` і `secrets/accounts.json`. Дані для входу у вебзастосунок містяться в `secrets/accounts.json`.
-
-Після створення БД один раз надайте застосунку права для роботи з ремонтами з кореня репозиторію. Пароль MySQL вводьте у прихованому запиті.
+1. Встановіть залежності: `npm ci`.
+2. Створіть каталог `secrets` і збережіть довірений відкритий RSA-ключ автентифікації локального MySQL у `secrets/mysql-public.pem`.
+3. Якщо схема `auto_workshop_web` і користувач `aw_web` відсутні, виконайте `.\db\setup.ps1`. Введіть пароль MySQL root у прихованому запиті. Скрипт створить БД та локальні `.env` і `secrets/accounts.json`.
+4. Надайте права для роботи з ремонтами (за потреби уточніть шлях до mysql.exe):
 
 ```powershell
-& "D:\Tools\MySQL\MySQL Server 8.4\bin\mysql.exe" --no-defaults --no-login-paths --host=127.0.0.1 --port=3306 --ssl-mode=REQUIRED --user=root --password --default-character-set=utf8mb4 --execute="source db/grants.sql"
+$mysql = 'D:\Tools\MySQL\MySQL Server 8.4\bin\mysql.exe'
+& $mysql --no-defaults --no-login-paths --host=127.0.0.1 --port=3306 --ssl-mode=REQUIRED --user=root --password --default-character-set=utf8mb4 --execute="source db/grants.sql"
 ```
 
-Для форм клієнтів, авто й довідників підготуйте `secrets/demo-input.json` у форматі `secrets/accounts.json` з одним адміністратором і п’ятьма майстрами за їхніми `mechanicId`. Один раз виконайте `.\db\update-access.ps1`. Скрипт надасть права, оновить обліковки та замінить `secrets/accounts.json` підготовленим файлом.
+5. Підготуйте `secrets/demo-input.json` у форматі `secrets/accounts.json`: один запис із `role: admin` та `mechanicId: null`, п’ять записів із `role: mechanic` та ідентифікаторами майстрів 1–5. Для кожного задайте власні унікальні `login` і `password`. Виконайте `.\db\update-access.ps1`.
+
+### Демонстраційне наповнення
+
+Після першого налаштування, до ручного створення записів у вебзастосунку, виконайте SQL-файли послідовно:
+
+1. `db/demo-baseline.sql`
+2. `db/demo-catalogs.sql`
+3. `db/demo-clients-cars.sql`
+4. `db/demo-repairs.sql`
+
+Виконуйте кожен файл окремим підключенням, без `--force`, із зупиненим вебсервером та перевіреною резервною копією БД перед імпортом. Наприклад, для першого файлу:
+
+```powershell
+& $mysql --no-defaults --no-login-paths --host=127.0.0.1 --port=3306 --ssl-mode=REQUIRED --user=root --password --default-character-set=utf8mb4 --execute="source db/demo-baseline.sql"
+```
+
+Повторіть команду для наступних файлів, змінюючи шлях після `source`. Переходьте до наступного етапу лише після результату `COMMIT`. Тригери формують записи журналу автоматично під час імпорту; час операцій відповідатиме часу нового імпорту.
 
 ### Запуск сервера
 
@@ -32,4 +56,4 @@ Node.js 24+, Express 5, express-session, mysql2, MySQL 8.4, HTML, CSS і JavaScr
 npm start
 ```
 
-Відкрийте [http://localhost:3000](http://localhost:3000). Щоб зупинити сервер, натисніть `Ctrl+C`.
+Вебзастосунок доступний за адресою [http://localhost:3000](http://localhost:3000).
